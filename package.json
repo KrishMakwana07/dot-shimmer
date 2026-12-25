@@ -1,0 +1,40 @@
+{
+  "name": "dot-shimmer",
+  "version": "1.0.0",
+  "description": "Dot-matrix image loading effect with a zoom and shake reveal",
+  "type": "module",
+  "license": "MIT",
+  "author": "YOUR NAME",
+  "keywords": [
+    "loader",
+    "shimmer",
+    "webgl",
+    "image-reveal",
+    "web-component",
+    "react"
+  ],
+  "exports": {
+    ".": "./dist/dot-shimmer.mjs",
+    "./react": "./react/index.js",
+    "./global": "./dist/dot-shimmer.js"
+  },
+  "jsdelivr": "./dist/dot-shimmer.js",
+  "unpkg": "./dist/dot-shimmer.js",
+  "bin": {
+    "dot-shimmer": "bin/cli.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "react",
+    "registry"
+  ],
+  "peerDependencies": {
+    "react": ">=17"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}
