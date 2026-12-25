@@ -211,28 +211,68 @@ void main(){
     }
   }
 
-  class DotShimmerElement extends (typeof HTMLElement === 'undefined' ? class {} : HTMLElement) {   // safe on the server
-    connectedCallback() {
-      this.style.display = 'block';
-      if (!this.style.aspectRatio) this.style.aspectRatio = '1';
+  // <card-shimmer effect="zoom"><img src="photo.jpg"></card-shimmer>
+  class DotShimmerElement extends (typeof HTMLElement === 'undefined' ? class {} : HTMLElement) {
+    static get observedAttributes() { return ['src', 'api', 'speed', 'effect', 'intensity']; }
+    connectedCallback() {                     // wait for the page, so a child <img> exists
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => this._mount(), { once: true });
+      else this._mount();
+    }
+    _mount() {
+      if (!this.isConnected || this.fx) return;
+      if (this.localName === 'dot-shimmer') {
+        this.style.display = 'block';
+        if (!this.style.aspectRatio) this.style.aspectRatio = '1';
+      }
+      const width = this.getAttribute('width'), ratio = this.getAttribute('ratio');
+      if (width) this.style.width = /^\d+$/.test(width) ? width + 'px' : width;
+      if (ratio) this.style.aspectRatio = ratio;
       const opts = {};
       for (const k of ['speed','radius','dots','chroma','duration','intensity'])
         if (this.hasAttribute(k)) opts[k] = +this.getAttribute(k);
-      if (this.hasAttribute('color')) opts.color = this.getAttribute('color');
-      if (this.hasAttribute('effect')) opts.effect = this.getAttribute('effect');
+      for (const k of ['effect','color'])
+        if (this.hasAttribute(k)) opts[k] = this.getAttribute(k);
+      this.run = 0;
       this.fx = new DotShimmer(this, opts);
-      if (this.hasAttribute('src')) this.fx.reveal(this.getAttribute('src')).catch(console.error);
+      this._play();
     }
-    disconnectedCallback() { this.fx.destroy(); }
-    static get observedAttributes() { return ['src', 'speed']; }
-    attributeChangedCallback(name, _, val) {
+    async _play() {
+      const run = ++this.run, fx = this.fx, img = this.querySelector(':scope > img');
+      let src = this.getAttribute('src') || img?.getAttribute('src');
+      const api = this.getAttribute('api');
+      if (!src && !api) return;               // keep loading until src is set
+      try {
+        await new Promise(done => setTimeout(done, 1000 * (+this.getAttribute('delay') || 0)));
+        if (!src) {
+          const res = await fetch(api);
+          if (!res.ok) throw new Error(`${api} returned ${res.status}`);
+          src = (await res.json()).url;
+          if (!src) throw new Error(`${api} must return { "url": "..." }`);
+        }
+        if (run !== this.run || fx !== this.fx) return;
+        if (await fx.reveal(src, this.getAttribute('alt') || img?.alt || 'Image'))
+          this.dispatchEvent(new Event('reveal-done'));
+      } catch (err) {
+        if (run !== this.run) return;
+        fx.reset(); console.error(err);
+        this.dispatchEvent(new Event('reveal-error'));
+      }
+    }
+    disconnectedCallback() { this.run++; this.fx?.destroy(); this.fx = null; }
+    attributeChangedCallback(name, old, val) {
       if (!this.fx) return;
-      if (name === 'speed') this.fx.set({ speed: +val });
-      else if (val) this.fx.reveal(val).catch(console.error);
-      else this.fx.reset();
+      if (name === 'effect') this.fx.set({ effect: val || 'both' });
+      else if (name === 'speed' || name === 'intensity') this.fx.set({ [name]: val === null ? 1 : +val });
+      else if (val) this._play();
+      else { this.run++; this.fx.reset(); }
     }
   }
-  if (typeof customElements !== 'undefined' && !customElements.get('dot-shimmer'))
-    customElements.define('dot-shimmer', DotShimmerElement);
+  if (typeof customElements !== 'undefined' && !customElements.get('card-shimmer')) {
+    const css = document.createElement('style');
+    css.textContent = ':where(card-shimmer){display:block;width:400px;max-width:100%;aspect-ratio:1}card-shimmer>img{display:none}';
+    (document.head || document.documentElement).appendChild(css);
+    customElements.define('card-shimmer', class extends DotShimmerElement {});
+    if (!customElements.get('dot-shimmer')) customElements.define('dot-shimmer', DotShimmerElement);
+  }
 export { DotShimmer };
 export default DotShimmer;
